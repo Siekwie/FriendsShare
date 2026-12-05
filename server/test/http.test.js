@@ -194,6 +194,42 @@ test('static files are sent as they are, with their type and an hour of caching'
     assert.equal(head.text, '');
   }));
 
+test('the sitemap lists the home page, and the legal pages only once there is an operator; robots.txt points to it', () =>
+  withServer({}, async (h) => {
+    const sitemap = await h.request('GET', '/sitemap.xml');
+    assert.equal(sitemap.status, 200);
+    assert.equal(sitemap.headers['content-type'], 'application/xml; charset=utf-8');
+    const locs = (xml) => [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
+    assert.deepEqual(locs(sitemap.text), [`${BASE}/`]);
+    assert.match((await h.request('GET', '/robots.txt')).text, new RegExp(`^Sitemap: ${BASE}/sitemap\\.xml$`, 'm'));
+    assert.equal((await h.request('HEAD', '/sitemap.xml')).status, 200);
+  }));
+
+test('with an operator, the sitemap also lists the three legal pages, under their clean addresses', () =>
+  withServer({ env: OPERATOR }, async (h) => {
+    const xml = (await h.request('GET', '/sitemap.xml')).text;
+    assert.deepEqual([...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]), [`${BASE}/`, `${BASE}/imprint`]);
+    assert.match((await h.request('GET', '/robots.txt')).text, new RegExp(`^Sitemap: ${BASE}/sitemap\\.xml$`, 'm'));
+  }));
+
+test('the real site: every page says whether it is indexed, and the sitemap and robots.txt match the pages', () => {
+  const site = path.join(__dirname, '..', 'site');
+  const read = (name) => fs.readFileSync(path.join(site, name), 'utf8');
+  // the pages anyone may find: each has its own canonical address
+  for (const [file, address] of [['index.html', '/'], ['imprint.html', '/imprint'], ['privacy.html', '/privacy'], ['terms.html', '/terms']]) {
+    assert.ok(read(file).includes(`<link rel="canonical" href="{{site_url}}${address}">`), `${file} has its canonical`);
+    assert.ok(!/<meta name="robots" content="[^"]*noindex/.test(read(file)), `${file} may be indexed`);
+  }
+  // the pages that are not for search engines say so
+  for (const file of ['login.html', 'account.html', 'link.html', '404.html']) {
+    assert.match(read(file), /<meta name="robots" content="noindex">/, `${file} is noindex`);
+  }
+  assert.match(read('robots.txt'), /^Sitemap: \{\{site_url\}\}\/sitemap\.xml$/m);
+  const sitemap = read('sitemap.xml');
+  assert.match(sitemap, /<!--if operator-->\s*<url><loc>\{\{site_url\}\}\/imprint<\/loc><\/url>\s*<url><loc>\{\{site_url\}\}\/privacy<\/loc><\/url>\s*<url><loc>\{\{site_url\}\}\/terms<\/loc><\/url>\s*<!--endif-->/);
+  assert.ok(!/login|account|link|404/.test(sitemap), 'the sitemap lists no private or hidden page');
+});
+
 test('a download that is broken off does not keep its file open', () =>
   withServer({}, async (h) => {
     // far more than the connection can take in one go, so that the server is still reading when the client leaves

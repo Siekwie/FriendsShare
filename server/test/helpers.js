@@ -72,7 +72,8 @@ function writeSite(dir) {
   write(dir, 'site.css', 'body { margin: 0 }');
   write(dir, 'js/app.js', 'window.x = 1;');
   write(dir, 'img/logo.svg', '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>');
-  write(dir, 'robots.txt', 'User-agent: *\n');
+  write(dir, 'robots.txt', 'User-agent: *\nSitemap: {{site_url}}/sitemap.xml\n');
+  write(dir, 'sitemap.xml', '<urlset><url><loc>{{site_url}}/</loc></url><!--if operator--><url><loc>{{site_url}}/imprint</loc></url><!--endif--></urlset>');
   write(dir, 'favicon.ico', Buffer.from([0, 0, 1, 0]));
   write(dir, 'data.bin', Buffer.from([1, 2, 3]));
   write(dir, '.hidden.html', 'hidden');

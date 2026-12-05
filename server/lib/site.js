@@ -28,6 +28,8 @@ const PAGES = {
 const LEGAL = new Set(['imprint.html', 'privacy.html', 'terms.html']);
 // Not pages of their own: the server fills them in itself, for the cases that need them.
 const HIDDEN = new Set(['404.html', 'link.html']);
+// Plain text or XML files that name this site's address, so they go through the template step too.
+const TEMPLATED = new Set(['robots.txt', 'sitemap.xml']);
 // Windows treats these names as devices, whatever comes after them (the superscript digits too).
 const DEVICE = /^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³]|conin\$|conout\$)(\..*)?$/i;
 
@@ -213,6 +215,10 @@ function createSite({ config, now, latestVersion }) {
   async function handle(req, res, pathname) {
     const found = await locate(pathname);
     if (!found) return notFound(req, res);
+    // matched by name alone: a file of that name anywhere in site/ is still a plain file of the site
+    if (TEMPLATED.has(path.basename(found.file))) {
+      return send(res, 200, await page(found.file), { 'Content-Type': TYPES[found.ext], 'Cache-Control': 'public, max-age=3600' });
+    }
     if (found.ext === '.html') {
       return send(res, 200, await page(found.file), {
         'Content-Type': TYPES['.html'],
